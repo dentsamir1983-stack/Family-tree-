@@ -401,6 +401,19 @@ a.ci:hover{background:var(--glass2);color:var(--ink)}
   .tl-name{width:120px}.tl-axis{margin-inline-start:120px}
 }
 @media (prefers-reduced-motion:reduce){*,*::before{transition:none!important;animation:none!important}}
+.famq{position:absolute;top:-13px;left:50%;transform:translateX(-50%);z-index:3;border:1px solid rgba(244,185,78,.55);background:#1b1508;color:#f4c56a;font:inherit;font-size:11.5px;font-weight:700;padding:3px 10px;border-radius:999px;cursor:pointer;white-space:nowrap;box-shadow:0 4px 12px rgba(0,0,0,.35)}
+.famq b{background:#f4b94e;color:#1a1205;border-radius:999px;padding:0 6px;margin-inline-start:3px;font-size:10.5px}
+.famlink{display:flex;align-items:center;gap:12px;width:100%;text-align:start;margin:4px 0 14px;padding:12px 14px;border-radius:16px;border:1px solid rgba(244,185,78,.45);background:linear-gradient(180deg,rgba(244,185,78,.12),rgba(244,185,78,.04));color:inherit;font:inherit;cursor:pointer}
+.famlink>span{font-size:24px}.famlink div{display:flex;flex-direction:column;flex:1;min-width:0}.famlink b{font-size:15px;color:#f4c56a}.famlink small{font-size:12.5px;color:var(--muted)}.famlink i{font-style:normal;font-size:22px;color:#f4c56a}
+.ilhead{display:flex;align-items:center;gap:12px;margin-bottom:6px}.ilhead .av{width:64px;height:64px}.ilhead h3{margin:0;font-size:18px}.ilhead p{margin:2px 0 0;color:var(--muted);font-size:13px}
+.ilnote{font-size:12.5px;color:var(--muted);background:var(--glass);border:1px dashed var(--stroke);border-radius:12px;padding:8px 12px;margin:8px 0 14px}
+.ilrow{position:relative;margin-bottom:16px}.ilrow+.ilrow:before{content:'';position:absolute;top:-14px;right:50%;height:12px;border-right:2px solid rgba(244,185,78,.45)}
+.ilrow h4{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 8px;font-size:13.5px;color:#f4c56a}
+.ilcards{display:flex;gap:10px;overflow-x:auto;padding:4px 2px 8px;scrollbar-width:thin}
+.ilc{flex:0 0 auto;width:104px;display:flex;flex-direction:column;align-items:center;gap:3px;padding:10px 6px;border-radius:16px;border:1px solid var(--stroke);background:var(--glass);color:inherit;font:inherit;cursor:pointer;text-align:center}
+.ilc .av{width:52px;height:52px}.ilc b{font-size:13.5px}.ilc small{font-size:11px;color:var(--muted);line-height:1.4}.ilc .ttl{color:#f4c56a}.ilc em{font-style:normal;font-size:11px;background:#f4b94e;color:#1a1205;border-radius:999px;padding:1px 8px}
+.ilc.me{border-color:#f4b94e;box-shadow:0 0 0 2px rgba(244,185,78,.25)}.ilc.dead{opacity:.8}.ilc .dd{color:#d9c38c}
+html.light .famq{background:#fff7e6;color:#8a5a00}html.light .famlink b,html.light .famlink i,html.light .ilrow h4,html.light .ilc .ttl{color:#9a6a12}
 
 .ro .addq,.ro .delq,.ro #addBtn,.ro [data-edit],.ro .addl,.ro .addrow,.ro .kidbtn,.ro [data-sp]{display:none!important}
 /* ===== gate (login / waiting) ===== */
@@ -855,25 +868,43 @@ const saveCol=()=>{try{localStorage.setItem('ft-col',JSON.stringify([...collapse
 let U={},forest=[],roots=[],pos={},W=0,H=0,maxD=0,BR=[];
 const PAL=['#3ecfb2','#f4b94e','#ff7a6b','#5aa9ff','#a3d955','#f27fb2','#c9a7ff','#d9c38c','#4dd0e1','#ffa94d'];
 const colorOf=id=>{const u=U[id];return u&&u.branch?PAL[BR.indexOf(u.branch)%PAL.length]:'#e7d6a8'};
+/* the main family = descendants of the oldest ancestor + whoever married them.
+   A married-in wife/husband can have her/his own family added; that family is NOT drawn in the main tree,
+   it opens on its own from that person's card ("عيلة فلانة"). */
+let OUTS=new Set(),INLAW={},DESC=new Set(),FAMS=new Set(),MAINROOT=null;
+function computeSides(){
+  OUTS=new Set();INLAW={};DESC=new Set();FAMS=new Set();
+  const down=id=>{const seen=new Set,st=[id];while(st.length){const x=st.pop();if(seen.has(x))continue;seen.add(x);kidsOf(x).forEach(k=>st.push(k))}return seen};
+  let best=null,bn=0;MEMBERS.forEach(m=>{if(pids(m).length)return;const n=down(m.id).size;if(n>bn){bn=n;best=m.id}});
+  MAINROOT=best;if(!best)return;
+  DESC=down(best);DESC.forEach(x=>{FAMS.add(x);spouses(x).forEach(y=>FAMS.add(y))});
+  FAMS.forEach(s=>{if(DESC.has(s))return;const st=[...pids(byId[s])];
+    while(st.length){const x=st.pop();if(FAMS.has(x)||OUTS.has(x))continue;OUTS.add(x);INLAW[x]=s;
+      [...pids(byId[x]),...kidsOf(x),...spouses(x)].forEach(y=>{if(!FAMS.has(y)&&!OUTS.has(y))st.push(y)})}});
+}
+const isInlaw=id=>FAMS.has(id)&&!DESC.has(id);   // married into the family
+const famOwner=id=>isInlaw(id)?id:INLAW[id]||null; // whose family view this person belongs to
+const TREEM=()=>MEMBERS.filter(m=>!OUTS.has(m.id));
 function buildUnits(){
+  computeSides();
   U={};const used=new Set();
   function build(id,depth,branch){
     used.add(id);
-    const ss=spouses(id).filter(s=>!used.has(s));ss.forEach(s=>used.add(s));
+    const ss=spouses(id).filter(s=>!used.has(s)&&!OUTS.has(s));ss.forEach(s=>used.add(s));
     const u={id,ss,depth,branch,kids:[]};
-    kidsOf(id).sort(order).forEach(k=>{
+    kidsOf(id).filter(k=>!OUTS.has(k)).sort(order).forEach(k=>{
       if(!used.has(k))u.kids.push(build(k,depth+1,depth===1?k:branch));
       else if(!ss.includes(k)&&k!==id&&pids(byId[k]).some(p=>p===id||ss.includes(p)))u.kids.push({id:'ref:'+k+':'+id,ref:k,ss:[],depth:depth+1,branch:depth===1?k:branch,kids:[]});
     });
     return u;
   }
-  roots=MEMBERS.filter(m=>!blood(m.id)&&!spouses(m.id).some(blood)).map(m=>m.id).sort(order);
+  roots=TREEM().filter(m=>!blood(m.id)&&!spouses(m.id).some(blood)).map(m=>m.id).sort(order);
   // biggest family first
   const size=id=>{let n=0;const s=[id],seen=new Set;while(s.length){const x=s.pop();if(seen.has(x))continue;seen.add(x);n++;kidsOf(x).forEach(k=>s.push(k))}return n};
   roots.sort((a,b)=>size(b)-size(a));
   forest=[];
   roots.forEach(r=>{if(!used.has(r))forest.push(build(r,0,null))});
-  MEMBERS.forEach(m=>{if(!used.has(m.id))forest.push(build(m.id,0,null))});
+  TREEM().forEach(m=>{if(!used.has(m.id))forest.push(build(m.id,0,null))});
   BR=[...new Set(Object.values(U).length?[]:[])];
   const walk=(u,p)=>{U[u.id]=u;u.parent=p;u.ss.forEach(s=>U[s]=u);u.kids.forEach(k=>walk(k,u))};forest.forEach(u=>walk(u,null));
   BR=[];Object.values(U).forEach(u=>{if(u.branch&&!BR.includes(u.branch))BR.push(u.branch)});
@@ -922,12 +953,12 @@ function render(){
   MEMBERS.forEach(m=>{const p=pos[m.id];if(!p)return;const u=U[m.id];
     const n=document.createElement('div');n.className='node'+(F(m.id)?' f':'')+(isDead(m)?' dead':'');n.dataset.id=m.id;n.style.setProperty('--br',colorOf(m.id));n.style.transform=`translate(${p.x}px,${p.y}px)`;
     const hasKids=u&&u.id===m.id&&u.kids.length;
-    n.innerHTML=`<div class="card" tabindex="0" role="button" aria-label="${esc(m.name)}">${avatar(m.id)}${m.title?`<div class="ttl">${esc(m.title)}</div>`:''}<div class="nm">${IC.user}${esc(first(m.name))}${m.nickname?`<span class="nick">(${esc(m.nickname)})</span>`:''}</div>${m.city?`<a class="ci" href="${esc(mapHref(m))}" target="_blank" rel="noopener" title="افتح على الخريطة">${IC.pin}<span>${esc(m.city)}</span></a>`:''}${m.phone?`<a class="ci ph" href="${esc(telHref(m.phone))}" title="اتصل">${IC.phone}<span>${esc(m.phone)}</span></a>`:''}<div class="st" data-st></div></div><button class="addq" aria-label="ضيف قريب لـ${esc(m.name)}" title="ضيف قريب">+</button><button class="delq" aria-label="شيل قريب لـ${esc(m.name)}" title="شيل قريب">−</button>${hasKids?`<button class="tog" aria-label="افتح أو قفّل فرع ${esc(m.name)}">${collapsed.has(m.id)?'+'+countDesc(u):'−'}</button>`:''}`;
+    n.innerHTML=`<div class="card" tabindex="0" role="button" aria-label="${esc(m.name)}">${avatar(m.id)}${m.title?`<div class="ttl">${esc(m.title)}</div>`:''}<div class="nm">${IC.user}${esc(first(m.name))}${m.nickname?`<span class="nick">(${esc(m.nickname)})</span>`:''}</div>${m.city?`<a class="ci" href="${esc(mapHref(m))}" target="_blank" rel="noopener" title="افتح على الخريطة">${IC.pin}<span>${esc(m.city)}</span></a>`:''}${m.phone?`<a class="ci ph" href="${esc(telHref(m.phone))}" title="اتصل">${IC.phone}<span>${esc(m.phone)}</span></a>`:''}<div class="st" data-st></div></div>${isInlaw(m.id)?`<button class="famq" aria-label="عيلة ${esc(m.name)}">👪 ${F(m.id)?'عيلتها':'عيلته'}${famSize(m.id)?` <b>${famSize(m.id)}</b>`:''}</button>`:''}<button class="addq" aria-label="ضيف قريب لـ${esc(m.name)}" title="ضيف قريب">+</button><button class="delq" aria-label="شيل قريب لـ${esc(m.name)}" title="شيل قريب">−</button>${hasKids?`<button class="tog" aria-label="افتح أو قفّل فرع ${esc(m.name)}">${collapsed.has(m.id)?'+'+countDesc(u):'−'}</button>`:''}`;
     world.appendChild(n);
   });
   paint();
-  $('#count').textContent=`${MEMBERS.length} فرد · ${maxD+1} أجيال`;
-  $('#famcount').textContent=`عدد أفراد العيلة = ${MEMBERS.length}`;
+  const TN=TREEM().length;$('#count').textContent=`${TN} فرد · ${maxD+1} أجيال`;
+  $('#famcount').textContent=`عدد أفراد العيلة = ${TN}`;
   fillMe();
   renderIns();try{renderBdBar()}catch(e){}if(VIEW==='vTime')renderTime();if(VIEW==='vKin')renderKin();
 }
@@ -949,6 +980,7 @@ world.addEventListener('click',e=>{if(e.target.closest('a')){e.stopPropagation()
   if(e.target.closest('.addq')){openAddMenu(n.dataset.id);return}
   if(e.target.closest('.delq')){openRemoveMenu(n.dataset.id);return}
   if(e.target.closest('.tog')){const id=n.dataset.id;collapsed.has(id)?collapsed.delete(id):collapsed.add(id);saveCol();render();setTimeout(()=>center(id),20);return}
+  if(e.target.closest('.famq')||(e.target.closest('.av')&&isInlaw(n.dataset.id))){openInlaw(n.dataset.id);return}
   openProfile(n.dataset.id)});
 world.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.classList.contains('card')){e.preventDefault();const n=e.target.parentElement;n.dataset.goto?goTo(n.dataset.goto):openProfile(n.dataset.id)}});
 
@@ -987,7 +1019,7 @@ scrim.onclick=closeSheet;addEventListener('keydown',e=>{if(e.key==='Escape'&&she
 const chip=(id,sub)=>`<button class="chip ${F(id)?'f':''}" data-go="${id}">${avatar(id)}${esc(byId[id].name)}${sub?` <small>${esc(sub)}</small>`:''}</button>`;
 function bindGo(root){root.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>goTo(b.dataset.go))}
 function reveal(id){let u=U[id],ch=false;while(u&&u.parent){if(collapsed.has(u.parent.id)){collapsed.delete(u.parent.id);ch=true}u=u.parent}if(ch){saveCol();render()}}
-function goTo(id){if(VIEW!=='vTree')show('vTree');reveal(id);openProfile(id);center(id,Math.max(S,.8))}
+function goTo(id){if(OUTS.has(id)){openProfile(id);return}if(VIEW!=='vTree')show('vTree');reveal(id);openProfile(id);center(id,Math.max(S,.8))}
 
 const DETAILS=[['nickname','معروف بإسم إيه؟ (يظهر جنب اسمه في الشجرة)'],['city','ساكن فين (المدينة والبلد)'],['phone','رقم الموبايل'],['mapUrl','لينك المكان على خرائط جوجل (اختياري)'],['birthPlace','اتولد فين'],['job','الشغل'],['education','الدراسة'],['email','الإيميل']];
 const NOFACT=['city','phone','mapUrl'];
@@ -1006,6 +1038,8 @@ function openProfile(id){
       ${m.city?`<div class="crow"><span class="ic">${IC.pin}</span><div><small>عايش فين</small><b>${esc(m.city)}</b></div><div class="acts"><a href="${esc(mapHref(m))}" target="_blank" rel="noopener">الخريطة</a></div></div>`:''}
       ${m.phone?`<div class="crow"><span class="ic">${IC.phone}</span><div><small>الموبايل</small><b class="ltr">${esc(m.phone)}</b></div><div class="acts"><a href="${esc(telHref(m.phone))}">اتصل</a>${waHref(m.phone)?`<a href="${esc(waHref(m.phone))}" target="_blank" rel="noopener">واتساب</a>`:''}</div></div>`:''}
     </div>`:''}
+    ${isInlaw(id)?`<button class="famlink" data-fam="${id}"><span>👪</span><div><b>${F(id)?'عيلتها':'عيلته'}</b><small>${famSize(id)?`${famSize(id)} فرد — `:''}${F(id)?'أبوها وأمها وإخواتها':'أبوه وأمه وإخواته'}، ليهم شجرة لوحدهم</small></div><i>‹</i></button>`:''}
+    ${OUTS.has(id)&&famOwner(id)?`<button class="famlink" data-fam="${famOwner(id)}"><span>👪</span><div><b>من عيلة ${esc(tName(famOwner(id)))}</b><small>افتح ${F(famOwner(id))?'عيلتها':'عيلته'} كلها</small></div><i>‹</i></button>`:''}
     <div class="facts">${facts.map(([l,v])=>`<div class="fact"><span>${l}</span><b>${esc(v)}</b></div>`).join('')}</div>
     ${m.bio?`<div class="bio">${esc(m.bio)}</div>`:''}
     ${(()=>{const fa=ps.find(p=>!F(p)),mo=ps.find(p=>F(p));return `<div class="grp"><h4>الأب والأم${!fa?'<button class="addl" data-add="father">+ ضيف الأب</button>':''}${!mo?'<button class="addl" data-add="mother">+ ضيف الأم</button>':''}</h4><div class="people">${ps.length?ps.map(p=>chip(p)).join(''):'<span class="hint">مش متسجلين لسه</span>'}</div></div>`})()}
@@ -1023,6 +1057,7 @@ function openProfile(id){
   bindGo(sheet);
   sheet.querySelector('[data-edit]').onclick=()=>openForm(id);
   sheet.querySelector('[data-kin]').onclick=()=>openKin(id,null);
+  sheet.querySelectorAll('[data-fam]').forEach(b=>b.onclick=()=>openInlaw(b.dataset.fam));
   sheet.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>openForm(null,{rel:b.dataset.add,to:id}));
   sheet.querySelector('#adSend').onclick=()=>{const v=sheet.querySelector('#adTxt').value.trim();if(!v){sheet.querySelector('#adTxt').focus();return}
     const msg=`شجرة العيلة — بخصوص ${tName(id)}:\n${v}`;const ph=(CONTENT.adminPhone||'').replace(/[^\d]/g,'');window.open(`https://wa.me/${ph}?text=${encodeURIComponent(msg)}`,'_blank');toast('اتفتح الواتساب، دوس إرسال')};
@@ -1109,7 +1144,7 @@ function openForm(id,ctx){
       if(isNew){const by=$('#f-by')&&$('#f-by').value;const root=ctx&&(ctx.rel==='father'||ctx.rel==='mother');if(by)awardAdd(by,root?10:5,root?'roots':'adds')}
       else{const filled=['photo','birth','city'].some(f=>!m[f]&&rec[f]);if(filled&&AW.player)awardAdd(AW.player,2,'fills')}
       toast(isNew?'اتضاف للشجرة ✓':'البيانات اتحفظت ✓');
-      setTimeout(()=>{goTo(nid)},120);
+      setTimeout(()=>{if(OUTS.has(nid)&&famOwner(nid)){openInlaw(famOwner(nid))}else goTo(nid)},150);
     }catch(err){console.error(err);$('#ferr').textContent='حصلت مشكلة في الحفظ. اتأكد إن النت شغال وجرّب تاني.';$('#fsave').disabled=false;$('#fsave').textContent='حفظ'}
   };
 }
@@ -1123,6 +1158,32 @@ function quickAdd(sel,gen){
     try{await api.save({id:nid,name,gender:gen,birth:readBirth('qb').birth,bday:readBirth('qb').bday,deceased:false,death:null,parentIds:[],spouseId:null,photo:null,bio:'',relation:'',updatedAt:new Date().toISOString()});
       const o=document.createElement('option');o.value=nid;o.textContent=name;sel.appendChild(o);sel.value=nid;slot.hidden=true;slot.innerHTML='';toast(`${name} اتضاف واتختار ✓`)}
     catch(e){toast('معرفناش نضيفه، جرّب تاني');$('#qok').disabled=false}};
+}
+const famSize=id=>{let n=0;for(const k in INLAW)if(INLAW[k]===id)n++;return n};
+function openInlaw(sid){
+  const m=byId[sid];if(!m)return;const she=F(sid);
+  const ps=parents(sid),fa=ps.find(p=>!F(p)),mo=ps.find(p=>F(p));
+  const gps=[...new Set(ps.flatMap(parents))];
+  const sib=[...new Set(ps.flatMap(kidsOf))].filter(x=>x!==sid).sort(order);
+  const row=[sid,...sib].sort(order);
+  const nephews=[...new Set(sib.flatMap(kidsOf))].sort(order);
+  const auncles=[...new Set(gps.flatMap(kidsOf))].filter(x=>!ps.includes(x)).sort(order);
+  const card=(id,tag,rowIds=[])=>{const x=byId[id],sp=spouses(id).filter(y=>y!==sid&&!rowIds.includes(y));return `<button class="ilc ${F(id)?'f':''} ${id===sid?'me':''} ${isDead(x)?'dead':''}" data-p="${id}">${avatar(id)}${x.title?`<small class="ttl">${esc(x.title)}</small>`:''}<b>${esc(first(x.name))}</b>${tag?`<em>${tag}</em>`:''}${id!==sid&&sp.length?`<small>${F(id)?'جوزها':'مراته'}: ${esc(first(byId[sp[0]].name))}</small>`:''}${isDead(x)?`<small class="dd">${F(id)?'توفيت':'توفي'}</small>`:''}</button>`};
+  const sec=(t,ids,extra='',tagf)=>`<section class="ilrow"><h4>${t}${extra}</h4><div class="ilcards">${ids.length?ids.map(i=>card(i,tagf&&tagf(i),ids)).join(''):'<span class="hint">لسه مش متسجلين</span>'}</div></section>`;
+  const add=(r,l)=>canWrite?`<button class="addl" data-r="${r}">${l}</button>`:'';
+  const spouse=spouses(sid).find(x=>DESC.has(x));
+  const body=`<div class="ilhead">${avatar(sid)}<div><h3>عيلة ${esc(tName(sid))}</h3><p>${spouse?`${she?'مرات':'جوز'} ${esc(tName(spouse))}`:''}${famSize(sid)?` · ${famSize(sid)} فرد`:''}</p></div></div>
+    <p class="ilnote">العيلة دي ليها شجرة لوحدها، ومش بتتخلط مع شجرة عيلة يوسف حسن سليمان.</p>
+    ${gps.length?sec('الجدود',gps):''}
+    ${auncles.length?sec(she?'أعمامها وخيلانها':'أعمامه وخيلانه',auncles):''}
+    ${sec(she?'أبوها وأمها':'أبوه وأمه',ps,(!fa?add('father','+ الأب'):'')+(!mo?add('mother','+ الأم'):''))}
+    ${sec(she?'هي وإخواتها':'هو وإخواته',row,ps.length?add('sibling','+ أخ أو أخت'):'',i=>i===sid?(she?'هي':'هو'):'')}
+    ${!ps.length&&canWrite?`<p class="hint" style="margin:-4px 0 12px">ضيف ${she?'أبوها أو أمها':'أبوه أو أمه'} الأول، وبعدين تقدر تضيف الإخوات.</p>`:''}
+    ${nephews.length?sec('ولاد الإخوات',nephews):''}`;
+  openSheet(`👪 عيلة ${esc(first(m.name))}`,body,`<button class="btn" data-back>رجوع لبيانات ${esc(first(m.name))}</button>`);
+  sheet.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>openProfile(b.dataset.p));
+  sheet.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{if(roBlock())return;openForm(null,{rel:b.dataset.r,to:sid})});
+  sheet.querySelector('[data-back]').onclick=()=>openProfile(sid);
 }
 function openAddMenu(id){
   const m=byId[id];SEL=id;PATH=null;paint();const ps=parents(id);const fa=ps.find(p=>!F(p)),mo=ps.find(p=>F(p));
