@@ -1640,7 +1640,7 @@ function admUsers(){
       <p class="awsmall">• <b>مشاهد</b>: يشوف بس. • <b>بيضيف ويعدّل</b>: يضيف ويعدّل الأفراد والصور. • <b>أدمن</b>: كل حاجة + الأعضاء. • <b>موقوف</b>: يتقفل عليه فوراً.</p>`;
     box.querySelectorAll('[data-u]').forEach(s=>s.onchange=()=>setRole(s.dataset.u,s.value));
     box.querySelectorAll('[data-ok]').forEach(b=>b.onclick=()=>setRole(b.dataset.ok,b.dataset.r));
-    $('#invCopy').onclick=async()=>{const t=`السلام عليكم 🌳\nدي شجرة عيلة يوسف حسن سليمان. افتح اللينك واعمل حساب، وأنا هوافق عليك:\n${location.origin+location.pathname}\nوبعدها تقدر تنزّلها على موبايلك زي أي تطبيق.`;try{await navigator.clipboard.writeText(t);toast('اتنسخت ✓ ابعتها على واتساب')}catch(e){if(navigator.share)navigator.share({text:t}).catch(()=>{})}};
+    $('#invCopy').onclick=async()=>{const t=`السلام عليكم 🌳\nدي شجرة عيلة يوسف حسن سليمان. افتح اللينك واعمل حساب، وأنا هوافق عليك:\n${location.origin+location.pathname.replace(/\/?(index\.html)?$/,'/index.html')}\nوبعدها تقدر تنزّلها على موبايلك زي أي تطبيق.`;try{await navigator.clipboard.writeText(t);toast('اتنسخت ✓ ابعتها على واتساب')}catch(e){if(navigator.share)navigator.share({text:t}).catch(()=>{})}};
   };
   if(window.__DEMO){USERS=window.__DEMO_USERS||[];paint();return}
   if(!usersUnsub){const {fs,fdb}=FB;usersUnsub=fs.onSnapshot(fs.collection(fdb,'users'),s=>{USERS=s.docs.map(d=>({...d.data(),id:d.id}));paint()},e=>{const b=$('#admBody');if(b)b.innerHTML=`<p class="awsmall">${fbErr(e)}</p>`})}else paint();
